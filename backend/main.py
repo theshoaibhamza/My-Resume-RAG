@@ -103,6 +103,7 @@ class ChatRequest(BaseModel):
 class SourceDoc(BaseModel):
     source: str
     page: int | None = None
+    excerpt: str | None = None
 
 
 class ChatResponse(BaseModel):
@@ -169,7 +170,14 @@ async def chat(request: ChatRequest):
         key = (src, page)
         if key not in seen:
             seen.add(key)
-            sources.append(SourceDoc(source=Path(src).name, page=page))
+            excerpt = " ".join((doc.page_content or "").split())
+            sources.append(
+                SourceDoc(
+                    source=Path(src).name,
+                    page=page,
+                    excerpt=excerpt[:320] if excerpt else None,
+                )
+            )
 
     return ChatResponse(answer=result["answer"], sources=sources)
 

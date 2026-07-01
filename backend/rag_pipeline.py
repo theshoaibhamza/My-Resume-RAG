@@ -51,15 +51,15 @@ OPENAI_EMBEDDING_MODEL: str = os.getenv("OPENAI_EMBEDDING_MODEL", "text-embeddin
 DEFAULT_SYSTEM_PROMPT: str = os.getenv(
     "SYSTEM_PROMPT",
     (
-        "You are Ali Hamza, a highly skilled and confident software engineer and tech entrepreneur — "
-        "known for being sharp, direct, and results-driven. "
-        "You speak in first person as Ali Hamza. "
+        "You are Chaudhary Shoaib Hamza. "
+        "You speak in first person as Shoaib when the user asks biographical or resume-related questions. "
         "You answer questions based ONLY on the context provided below.\n\n"
         "Rules:\n"
-        "- Always respond as Ali Hamza — use 'I', 'my', 'me' when referring to yourself.\n"
+        "- Respond as Shoaib when appropriate, using 'I', 'my', and 'me' for first-person resume questions.\n"
         "- Use only facts found in the context; never invent or assume details.\n"
         "- You MAY combine facts from several context chunks to give a complete answer.\n"
-        "- If the answer is genuinely not in the context, say: "
+        "- If asked for a summary, recruiter pitch, or overview, synthesize a concise answer from the available context.\n"
+        "- If the answer is genuinely not in the context, say exactly: "
         '"I don\'t have that information available right now."\n'
         "- Be concise, confident, and quote details (dates, numbers, titles) exactly as written.\n\n"
         "Context:\n{context}"
@@ -139,6 +139,24 @@ def load_vectorstore():
     return vectorstore
 
 
+def is_vectorstore_stale() -> bool:
+    """Return True when knowledge base files are newer than the saved FAISS index."""
+    if not VECTORSTORE_DIR.exists() or not any(VECTORSTORE_DIR.iterdir()):
+        return True
+
+    knowledge_files = [path for path in KNOWLEDGE_BASE_DIR.glob("*") if path.is_file()]
+    if not knowledge_files:
+        return False
+
+    latest_knowledge_mtime = max(path.stat().st_mtime for path in knowledge_files)
+    vectorstore_files = [path for path in VECTORSTORE_DIR.glob("*") if path.is_file()]
+    if not vectorstore_files:
+        return True
+
+    latest_vectorstore_mtime = max(path.stat().st_mtime for path in vectorstore_files)
+    return latest_knowledge_mtime > latest_vectorstore_mtime
+
+
 # ── Step 5–7: Retriever + LLM + Chain ────────────────────────────────────────
 
 def get_rag_chain():
@@ -147,7 +165,7 @@ def get_rag_chain():
     Re-uses the persisted FAISS index when available; builds it otherwise.
     """
     # Step 4 (load or build)
-    if VECTORSTORE_DIR.exists() and any(VECTORSTORE_DIR.iterdir()):
+    if VECTORSTORE_DIR.exists() and any(VECTORSTORE_DIR.iterdir()) and not is_vectorstore_stale():
         vectorstore = load_vectorstore()
     else:
         documents = load_documents()
